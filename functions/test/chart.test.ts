@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { inflateSync } from 'node:zlib';
+import { ParamError, parseRequest } from '../src/params.js';
+import { nextWake } from '../src/schedule.js';
+import { weightModel } from '../src/weight.js';
+import { makeChart } from '../src/chart.js';
+import { rotateCW } from '../src/targets.js';
+import type { Measurement } from '../src/trendweight.js';
+
+const q = (s: string) => new URLSearchParams(s);
+
+function fake(days: number, end = '2026-12-04'): Measurement[] {
+	const out: Measurement[] = [];
+	const e = Date.parse(end);
+	for (let i = days - 1; i >= 0; i--) {
+		const date = new Date(e - i * 86400000).toISOString().slice(0, 10);
+		const trend = 80 - (days - i) * 0.05;
+		out.push({ date, trendWeight: trend, actualWeight: i % 5 === 3 ? null : trend + Math.sin(i) * 0.6, weightIsInterpolated: i % 7 === 2 });
+	}
+	return out;
+}
+
+describe('params', () => {
+	it('applies target defaults', () => {
+		const r = parseRequest(q('user=abc123'));
+		expect([r.width, r.height, r.target.id, r.orientation, r.format, r.units]).toEqual([800, 480, 'spectra6', 'landscape', 'png', 'lb']);
+	});
+	it('rejects bad input', () => {
+		expect(() => parseRequest(q(''))).toThrow(ParamError);
+		expect(() => parseRequest(q('user=abc123&target=nope'))).toThrow(/unknown target/);
+		expect(() => parseRequest(q('user=abc123&width=99999'))).toThrow(/between/);
+		expect(() => parseRequest(q('user=abc123&tz=Mars/Base'))).toThrow(/time zone/);
+	});
+});
+
+describe('model', () => {
+	it('projects the recent trend rate', () => {
+		const m = weightModel(fake(60), { units: 'kg', days: 21, project: 7, rateDays: 7 })!;
+		expect(m.points.length).toBe(22);
+		expect(m.ratePerWeek).toBeCloseTo(-0.35, 5);
+		expect(m.projection).toHaveLength(8);
+		expect(m.projection[7].value).toBeCloseTo(m.latest.trend - 0.35, 5);
+	});
+});
+
+describe('schedule', () => {
+	const tz = 'America/Toronto';
+	it('waits until 06:00 tomorrow once today has a reading', () => {
+		const now = new Date('2026-12-04T15:00:00Z'); // 10:00 EST
+		expect(nextWake(now, '2026-12-04', tz).toISOString()).toBe('2026-12-05T11:00:00.000Z');
+	});
+	it('polls every 30 min in the morning until the reading arrives', () => {
+		const now = new Date('2026-12-04T13:00:00Z'); // 08:00 EST
+		expect(nextWake(now, '2026-12-03', tz).toISOString()).toBe('2026-12-04T13:30:00.000Z');
+	});
+	it('handles DST', () => {
+		const now = new Date('2026-07-01T20:00:00Z'); // 16:00 EDT
+		expect(nextWake(now, '2026-07-01', tz).toISOString()).toBe('2026-07-02T10:00:00.000Z');
+	});
+});
+
+describe('image', () => {
+	it('renders a palette-only PNG of the requested size', async () => {
+		const r = await makeChart(parseRequest(q('user=abc123')), new Date('2026-12-04T15:00:00Z'), async () => fake(60));
+		expect(r.contentType).toBe('image/png');
+		expect(r.body.readUInt32BE(16)).toBe(800);
+		expect(r.body.readUInt32BE(20)).toBe(480);
+		expect(r.body[25]).toBe(3); // indexed
+		const idat = r.body.indexOf('IDAT');
+		const raw = inflateSync(r.body.subarray(idat + 4, idat + 4 + r.body.readUInt32BE(idat - 4)));
+		const used = new Set<number>();
+		for (let y = 0; y < 480; y++) for (let x = 1; x <= 400; x++) { used.add(raw[y * 401 + x] >> 4); used.add(raw[y * 401 + x] & 15); }
+		expect([...used].every((c) => [0, 1, 3].includes(c))).toBe(true); // black, white, red
+	});
+	it('packed4 output is the native framebuffer size', async () => {
+		const r = await makeChart(parseRequest(q('user=abc123&format=packed4&orientation=portrait')), new Date(), async () => fake(60));
+		expect(r.body.length).toBe(800 * 480 / 2);
+	});
+	it('rotates clockwise', () => {
+		// 3x2 -> 2x3
+		expect([...rotateCW(Uint8Array.from([1, 2, 3, 4, 5, 6]), 3, 2)]).toEqual([4, 1, 5, 2, 6, 3]);
+	});
+});

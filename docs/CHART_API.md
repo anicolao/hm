@@ -1,0 +1,76 @@
+# Chart image API (v0)
+
+```
+GET https://us-central1-hm-anicolao.cloudfunctions.net/chart?user=<TrendWeight sharing ID>&…
+```
+
+Returns an image ready for an e-ink frame to display, and tells the frame when
+to ask again. All parameters are in the URL, so the URL itself is the frame's
+complete content configuration.
+
+## Parameters
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `user` | required | TrendWeight sharing ID (the last path segment of your TrendWeight sharing link) |
+| `source` | `trendweight` | data source (only TrendWeight for now) |
+| `metric` | `weight` | what to chart (only weight for now) |
+| `target` | `spectra6` | display type: determines the palette and default size |
+| `width`, `height` | target's native size (800, 480) | size of the returned image, in the panel's native landscape orientation |
+| `orientation` | `landscape` | `portrait` lays the chart out tall and rotates it 90° clockwise into the native image |
+| `format` | `png` | `png` or `packed4` (see below) |
+| `units` | `lb` | `lb` or `kg` |
+| `days` | 21 | past days shown, ending at the latest measurement |
+| `project` | 7 | days of projected trend (0 for none) |
+| `rateDays` | 7 | window used for the projected rate and the per-week figure |
+| `tz` | `America/Toronto` | IANA time zone of the scale's user: decides "today" and wake times |
+| `title` | `Weight trend` | heading text (≤ 80 characters) |
+
+## Image formats
+
+The image contains only colours the target panel can show, so nothing has to be
+dithered or converted on the frame.
+
+- **`png`**: indexed PNG, 4 bits per pixel. Palette entry *N* is the panel's own
+  colour code *N* (Spectra 6: 0 black, 1 white, 2 yellow, 3 red, 5 blue,
+  6 green; unused entries are white), so a decoder's palette index can be
+  written to the panel directly. About 5 KB for the 800×480 weight chart.
+- **`packed4`** (`Content-Type: application/vnd.eink.packed4`): raw framebuffer,
+  4 bits per pixel, two pixels per byte (left pixel in the high nibble), rows
+  top to bottom, no header: exactly 192,000 bytes at 800×480. This is the
+  PhotoPainter driver's framebuffer layout.
+
+## Response headers
+
+| Header | Meaning |
+| --- | --- |
+| `X-Next-Wake` | RFC 3339 UTC time at which the frame should next request an image |
+| `X-Next-Wake-In` | the same, in seconds from the response |
+| `ETag` | content hash. Send it back as `If-None-Match`; an unchanged image returns `304 Not Modified` (still with the wake headers), so the frame can skip a ~20 s refresh |
+| `X-Latest-Reading` | date of the most recent real scale reading |
+| `X-Image-Target`, `X-Image-Size`, `X-Image-Orientation` | what was rendered |
+
+Errors: `400` for bad parameters (text body explains), `502` if TrendWeight
+failed (with `X-Next-Wake-In: 1800`), `500` otherwise. On any error the frame
+should keep the image it is showing and retry later.
+
+### Wake heuristic (weight chart)
+
+Once today's scale reading is in, the chart cannot change until tomorrow, so
+the next wake is 06:00 local. Between 05:00 and 13:00 without today's reading,
+check every 30 minutes. Otherwise, 06:00. Never sooner than 15 minutes.
+
+## Intended frame behaviour
+
+- Wake at the **sooner** of `X-Next-Wake` and the frame's own heartbeat
+  schedule, clamped to the frame's own minimum/maximum.
+- Validate size and format before starting a refresh. On error or `304`, keep
+  the current image.
+- If the image is small (the PNG is about 5 KB), the frame can store it with
+  its "content displayed" event so the PhotoPainter admin site can show what
+  each frame is displaying. (Frame-side work, not part of this repository.)
+
+## Privacy
+
+Anyone with a chart URL can see the weight chart it produces, just as anyone
+with a TrendWeight sharing link can see the data. The function stores nothing.

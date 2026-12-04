@@ -1,0 +1,182 @@
+import { createCanvas, GlobalFonts, type SKRSContext2D } from '@napi-rs/canvas';
+import { fileURLToPath } from 'node:url';
+import { color, css, quantize, rotateCW, type Target } from './targets.js';
+import type { WeightModel } from './weight.js';
+
+const fontDir = fileURLToPath(new URL('../fonts/', import.meta.url));
+GlobalFonts.registerFromPath(`${fontDir}DejaVuSans.ttf`, 'DejaVu Sans');
+GlobalFonts.registerFromPath(`${fontDir}DejaVuSans-Bold.ttf`, 'DejaVu Sans Bold');
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dateLabel = (day: number) => {
+	const d = new Date(day * 86400000);
+	return `${MONTHS[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, '0')}`;
+};
+
+function niceStep(range: number, maxLines: number): number {
+	for (const s of [0.5, 1, 2, 5, 10, 20, 50]) if (range / s <= maxLines) return s;
+	return 100;
+}
+
+export interface RenderOptions {
+	target: Target;
+	width: number; // native output size
+	height: number;
+	orientation: 'landscape' | 'portrait';
+	title: string;
+	now: Date;
+}
+
+/** Draw the weight chart; returns native colour codes, width×height, row-major. */
+export function renderWeight(m: WeightModel, o: RenderOptions): Uint8Array {
+	const portrait = o.orientation === 'portrait';
+	const W = portrait ? o.height : o.width;
+	const H = portrait ? o.width : o.height;
+	const canvas = createCanvas(W, H);
+	const ctx = canvas.getContext('2d');
+	draw(ctx, m, W, H, o);
+	const r = o.target.roles;
+	const px = quantize(ctx.getImageData(0, 0, W, H).data, o.target, [r.background, r.ink, r.accent]);
+	return portrait ? rotateCW(px, W, H) : px;
+}
+
+function draw(ctx: SKRSContext2D, m: WeightModel, W: number, H: number, o: RenderOptions) {
+	const t = o.target;
+	const bg = css(color(t, t.roles.background));
+	const ink = css(color(t, t.roles.ink));
+	const accent = css(color(t, t.roles.accent));
+	const s = Math.min(W, H) / 480; // scale relative to the 800×480 design
+	const font = (px: number, bold = false) => `${Math.round(px * s)}px "${bold ? 'DejaVu Sans Bold' : 'DejaVu Sans'}"`;
+
+	ctx.fillStyle = bg;
+	ctx.fillRect(0, 0, W, H);
+	ctx.textBaseline = 'alphabetic';
+
+	// ---- header: latest trend (big), weekly rate and last weigh-in, title
+	const u = m.units;
+	const pad = Math.round(18 * s);
+	const tall = H > W;
+	const titleText = o.title || 'Weight trend';
+	let y = pad;
+	ctx.textAlign = 'left';
+	if (tall) {
+		ctx.font = font(24, true);
+		ctx.fillStyle = ink;
+		ctx.fillText(titleText, pad, y + 24 * s);
+		y += 34 * s;
+	}
+	ctx.font = font(44, true);
+	ctx.fillStyle = accent;
+	const big = `${m.latest.trend.toFixed(1)} ${u}`;
+	ctx.fillText(big, pad, y + 44 * s);
+	const sx = pad + ctx.measureText(big).width + 18 * s;
+	const perWeek = Math.abs(m.ratePerWeek) < 0.05 ? `0.0 ${u}/week` :
+		`${m.ratePerWeek > 0 ? '+' : '−'}${Math.abs(m.ratePerWeek).toFixed(1)} ${u}/week`;
+	ctx.fillStyle = ink;
+	ctx.font = font(21);
+	ctx.fillText(perWeek, sx, y + 20 * s);
+	ctx.font = font(16);
+	if (m.latestReading) ctx.fillText(`last weigh-in ${dateLabel(m.latestReading.day)}`, sx, y + 44 * s);
+	if (!tall) {
+		ctx.textAlign = 'right';
+		ctx.font = font(24, true);
+		ctx.fillText(titleText, W - pad, y + 30 * s);
+	}
+	const headerBottom = y + 44 * s;
+
+	// ---- plot area
+	ctx.font = font(18);
+	const yLabelW = ctx.measureText('000.0').width + 14 * s;
+	const top = Math.round(headerBottom + 28 * s);
+	const legendH = 34 * s;
+	const xLabelH = 30 * s;
+	const left = pad;
+	const right = W - pad - yLabelW;
+	const bottom = H - pad - legendH - xLabelH;
+	const X = (day: number) => left + ((day - m.xMin) / (m.xMax - m.xMin)) * (right - left);
+	const Y = (v: number) => bottom - ((v - m.yMin) / (m.yMax - m.yMin)) * (bottom - top);
+	const crisp = (v: number) => Math.round(v) + 0.5;
+
+	// grid + labels
+	ctx.strokeStyle = ink;
+	ctx.lineWidth = 1;
+	ctx.setLineDash([1, Math.max(3, Math.round(4 * s))]);
+	const step = niceStep(m.yMax - m.yMin, Math.max(4, Math.floor((bottom - top) / (34 * s))));
+	ctx.fillStyle = ink;
+	ctx.textAlign = 'left';
+	ctx.textBaseline = 'middle';
+	for (let v = Math.ceil(m.yMin / step) * step; v <= m.yMax + 1e-9; v += step) {
+		const y = crisp(Y(v));
+		ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+		ctx.fillText(step < 1 ? v.toFixed(1) : String(Math.round(v)), right + 10 * s, y);
+	}
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'top';
+	const weekStep = (m.xMax - m.xMin) > 70 ? Math.ceil((m.xMax - m.xMin) / 70) * 7 : 7;
+	for (let d = Math.ceil(m.xMin); d <= m.xMax; d++) {
+		const dow = (new Date(d * 86400000).getUTCDay() + 6) % 7; // Monday = 0
+		if (dow !== 0 || (d / 7) % (weekStep / 7) >= 1) continue;
+		const x = crisp(X(d));
+		ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
+		const label = dateLabel(d);
+		const lw = ctx.measureText(label).width / 2;
+		if (x - lw >= left - 4 && x + lw <= right + yLabelW) ctx.fillText(label, x, bottom + 8 * s);
+	}
+	ctx.setLineDash([]);
+
+	// whiskers between scale readings and the trend
+	ctx.lineWidth = Math.max(1, Math.round(s));
+	for (const p of m.points) if (p.actual !== null) {
+		const x = crisp(X(p.day));
+		ctx.beginPath(); ctx.moveTo(x, Y(p.actual)); ctx.lineTo(x, Y(p.trend)); ctx.stroke();
+	}
+
+	// trend and projection
+	ctx.strokeStyle = accent;
+	ctx.lineWidth = Math.max(2, Math.round(3 * s));
+	ctx.lineJoin = 'round';
+	ctx.beginPath();
+	m.points.forEach((p, i) => (i ? ctx.lineTo(X(p.day), Y(p.trend)) : ctx.moveTo(X(p.day), Y(p.trend))));
+	ctx.stroke();
+	if (m.projection.length > 1) {
+		ctx.setLineDash([Math.round(4 * s), Math.round(5 * s)]);
+		ctx.beginPath();
+		m.projection.forEach((p, i) => (i ? ctx.lineTo(X(p.day), Y(p.value)) : ctx.moveTo(X(p.day), Y(p.value))));
+		ctx.stroke();
+		ctx.setLineDash([]);
+	}
+
+	// scale readings: filled diamonds; interpolated ones outlined
+	const r = Math.max(4, Math.round(6 * s));
+	const diamond = (x: number, y: number, filled: boolean) => {
+		ctx.beginPath();
+		ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+		ctx.fillStyle = filled ? ink : bg;
+		ctx.fill();
+		ctx.strokeStyle = ink;
+		ctx.lineWidth = Math.max(1, Math.round(1.5 * s));
+		ctx.stroke();
+	};
+	for (const p of m.points) if (p.actual !== null) diamond(Math.round(X(p.day)), Math.round(Y(p.actual)), !p.interpolated);
+
+	// legend
+	ctx.textBaseline = 'middle';
+	ctx.textAlign = 'left';
+	ctx.font = font(17);
+	const ly = H - pad - legendH / 2;
+	const items: [string, (x: number) => void][] = [
+		['Weight trend', (x) => { ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2, Math.round(3 * s)); ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + 28 * s, ly); ctx.stroke(); }],
+		['Projected', (x) => { ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2, Math.round(3 * s)); ctx.setLineDash([Math.round(4 * s), Math.round(5 * s)]); ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + 28 * s, ly); ctx.stroke(); ctx.setLineDash([]); }],
+		['Scale reading', (x) => diamond(Math.round(x + 14 * s), Math.round(ly), true)]
+	];
+	const gap = 26 * s;
+	const widths = items.map(([label]) => 36 * s + ctx.measureText(label).width);
+	let x = (W - widths.reduce((a, b) => a + b, 0) - gap * (items.length - 1)) / 2;
+	items.forEach(([label, sym], i) => {
+		sym(x);
+		ctx.fillStyle = ink;
+		ctx.fillText(label, x + 36 * s, ly);
+		x += widths[i] + gap;
+	});
+}
+
