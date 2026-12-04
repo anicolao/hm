@@ -32,7 +32,7 @@ export const chart = onRequest({ region: 'us-central1', memory: '512MiB', maxIns
 			'X-Image-Target': chartReq.target.id,
 			'X-Image-Size': `${chartReq.width}x${chartReq.height}`,
 			'X-Image-Orientation': chartReq.orientation,
-			'Access-Control-Expose-Headers': 'X-Next-Wake, X-Next-Wake-In, X-Image-Target, X-Image-Size, X-Image-Orientation, ETag',
+			'Access-Control-Expose-Headers': 'X-Next-Wake, X-Next-Wake-In, X-Latest-Reading, X-Image-Target, X-Image-Size, X-Image-Orientation, ETag',
 			'Cache-Control': 'no-cache',
 			ETag: r.etag
 		});
