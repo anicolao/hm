@@ -1,11 +1,7 @@
-import { createCanvas, GlobalFonts, type SKRSContext2D } from '@napi-rs/canvas';
-import { fileURLToPath } from 'node:url';
+import { createCanvas, type SKRSContext2D } from '@napi-rs/canvas';
+import { blit, measure, type Align, type Baseline, type TextOp, type TextStyle } from './bitmapfont.js';
 import { color, css, quantize, rotateCW, type Target } from './targets.js';
 import type { WeightModel } from './weight.js';
-
-const fontDir = fileURLToPath(new URL('../fonts/', import.meta.url));
-GlobalFonts.registerFromPath(`${fontDir}DejaVuSans.ttf`, 'DejaVu Sans');
-GlobalFonts.registerFromPath(`${fontDir}DejaVuSans-Bold.ttf`, 'DejaVu Sans Bold');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dateLabel = (day: number) => {
@@ -34,23 +30,35 @@ export function renderWeight(m: WeightModel, o: RenderOptions): Uint8Array {
 	const H = portrait ? o.width : o.height;
 	const canvas = createCanvas(W, H);
 	const ctx = canvas.getContext('2d');
-	draw(ctx, m, W, H, o);
+	const text: TextOp[] = [];
+	draw(ctx, text, m, W, H, o);
 	const r = o.target.roles;
+	// graphics: antialiased, then snapped to the palette; text: hinted 1-bit glyphs on top
 	const px = quantize(ctx.getImageData(0, 0, W, H).data, o.target, [r.background, r.ink, r.accent]);
+	blit(px, W, H, text);
 	return portrait ? rotateCW(px, W, H) : px;
 }
 
-function draw(ctx: SKRSContext2D, m: WeightModel, W: number, H: number, o: RenderOptions) {
+function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, H: number, o: RenderOptions) {
 	const t = o.target;
 	const bg = css(color(t, t.roles.background));
 	const ink = css(color(t, t.roles.ink));
 	const accent = css(color(t, t.roles.accent));
 	const s = Math.min(W, H) / 480; // scale relative to the 800×480 design
-	const font = (px: number, bold = false) => `${Math.round(px * s)}px "${bold ? 'DejaVu Sans Bold' : 'DejaVu Sans'}"`;
+	// Text state mirrors the canvas API so the layout code reads the same.
+	let style: TextStyle = { px: 16 };
+	let align: Align = 'left';
+	let baseline: Baseline = 'alphabetic';
+	let textColor = color(t, t.roles.ink).index;
+	const font = (px: number, bold = false): TextStyle => ({ px: px * s, bold });
+	const setFont = (f: TextStyle) => (style = f);
+	const fillText = (str: string, x: number, y: number) => textOps.push({ text: str, x, y, style, color: textColor, align, baseline });
+	const width = (str: string) => measure(str, style);
+	const inkIdx = color(t, t.roles.ink).index, accentIdx = color(t, t.roles.accent).index;
 
 	ctx.fillStyle = bg;
 	ctx.fillRect(0, 0, W, H);
-	ctx.textBaseline = 'alphabetic';
+	baseline = 'alphabetic';
 
 	// ---- header: latest trend (big), weekly rate and last weigh-in, title
 	const u = m.units;
@@ -58,35 +66,38 @@ function draw(ctx: SKRSContext2D, m: WeightModel, W: number, H: number, o: Rende
 	const tall = H > W;
 	const titleText = o.title || 'Weight trend';
 	let y = pad;
-	ctx.textAlign = 'left';
+	align = 'left';
 	if (tall) {
-		ctx.font = font(24, true);
+		setFont(font(24, true));
 		ctx.fillStyle = ink;
-		ctx.fillText(titleText, pad, y + 24 * s);
+	textColor = inkIdx;
+		fillText(titleText, pad, y + 24 * s);
 		y += 34 * s;
 	}
-	ctx.font = font(44, true);
+	setFont(font(44, true));
 	ctx.fillStyle = accent;
+	textColor = accentIdx;
 	const big = `${m.latest.trend.toFixed(1)} ${u}`;
-	ctx.fillText(big, pad, y + 44 * s);
-	const sx = pad + ctx.measureText(big).width + 18 * s;
+	fillText(big, pad, y + 44 * s);
+	const sx = pad + width(big) + 18 * s;
 	const perWeek = Math.abs(m.ratePerWeek) < 0.05 ? `0.0 ${u}/week` :
 		`${m.ratePerWeek > 0 ? '+' : '−'}${Math.abs(m.ratePerWeek).toFixed(1)} ${u}/week`;
 	ctx.fillStyle = ink;
-	ctx.font = font(21);
-	ctx.fillText(perWeek, sx, y + 20 * s);
-	ctx.font = font(16);
-	if (m.latestReading) ctx.fillText(`last weigh-in ${dateLabel(m.latestReading.day)}`, sx, y + 44 * s);
+	textColor = inkIdx;
+	setFont(font(21));
+	fillText(perWeek, sx, y + 20 * s);
+	setFont(font(16));
+	if (m.latestReading) fillText(`last weigh-in ${dateLabel(m.latestReading.day)}`, sx, y + 44 * s);
 	if (!tall) {
-		ctx.textAlign = 'right';
-		ctx.font = font(24, true);
-		ctx.fillText(titleText, W - pad, y + 30 * s);
+		align = 'right';
+		setFont(font(24, true));
+		fillText(titleText, W - pad, y + 30 * s);
 	}
 	const headerBottom = y + 44 * s;
 
 	// ---- plot area
-	ctx.font = font(18);
-	const yLabelW = ctx.measureText('000.0').width + 14 * s;
+	setFont(font(18));
+	const yLabelW = width('000.0') + 14 * s;
 	const top = Math.round(headerBottom + 28 * s);
 	const legendH = 34 * s;
 	const xLabelH = 30 * s;
@@ -103,15 +114,16 @@ function draw(ctx: SKRSContext2D, m: WeightModel, W: number, H: number, o: Rende
 	ctx.setLineDash([1, Math.max(3, Math.round(4 * s))]);
 	const step = niceStep(m.yMax - m.yMin, Math.max(4, Math.floor((bottom - top) / (34 * s))));
 	ctx.fillStyle = ink;
-	ctx.textAlign = 'left';
-	ctx.textBaseline = 'middle';
+	textColor = inkIdx;
+	align = 'left';
+	baseline = 'middle';
 	for (let v = Math.ceil(m.yMin / step) * step; v <= m.yMax + 1e-9; v += step) {
 		const y = crisp(Y(v));
 		ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
-		ctx.fillText(step < 1 ? v.toFixed(1) : String(Math.round(v)), right + 10 * s, y);
+		fillText(step < 1 ? v.toFixed(1) : String(Math.round(v)), right + 10 * s, y);
 	}
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'top';
+	align = 'center';
+	baseline = 'top';
 	const weekStep = (m.xMax - m.xMin) > 70 ? Math.ceil((m.xMax - m.xMin) / 70) * 7 : 7;
 	for (let d = Math.ceil(m.xMin); d <= m.xMax; d++) {
 		const dow = (new Date(d * 86400000).getUTCDay() + 6) % 7; // Monday = 0
@@ -119,8 +131,8 @@ function draw(ctx: SKRSContext2D, m: WeightModel, W: number, H: number, o: Rende
 		const x = crisp(X(d));
 		ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
 		const label = dateLabel(d);
-		const lw = ctx.measureText(label).width / 2;
-		if (x - lw >= left - 4 && x + lw <= right + yLabelW) ctx.fillText(label, x, bottom + 8 * s);
+		const lw = width(label) / 2;
+		if (x - lw >= left - 4 && x + lw <= right + yLabelW) fillText(label, x, bottom + 8 * s);
 	}
 	ctx.setLineDash([]);
 
@@ -160,9 +172,9 @@ function draw(ctx: SKRSContext2D, m: WeightModel, W: number, H: number, o: Rende
 	for (const p of m.points) if (p.actual !== null) diamond(Math.round(X(p.day)), Math.round(Y(p.actual)), !p.interpolated);
 
 	// legend
-	ctx.textBaseline = 'middle';
-	ctx.textAlign = 'left';
-	ctx.font = font(17);
+	baseline = 'middle';
+	align = 'left';
+	setFont(font(17));
 	const ly = H - pad - legendH / 2;
 	const items: [string, (x: number) => void][] = [
 		['Weight trend', (x) => { ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2, Math.round(3 * s)); ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + 28 * s, ly); ctx.stroke(); }],
@@ -170,12 +182,13 @@ function draw(ctx: SKRSContext2D, m: WeightModel, W: number, H: number, o: Rende
 		['Scale reading', (x) => diamond(Math.round(x + 14 * s), Math.round(ly), true)]
 	];
 	const gap = 26 * s;
-	const widths = items.map(([label]) => 36 * s + ctx.measureText(label).width);
+	const widths = items.map(([label]) => 36 * s + width(label));
 	let x = (W - widths.reduce((a, b) => a + b, 0) - gap * (items.length - 1)) / 2;
 	items.forEach(([label, sym], i) => {
 		sym(x);
 		ctx.fillStyle = ink;
-		ctx.fillText(label, x + 36 * s, ly);
+	textColor = inkIdx;
+		fillText(label, x + 36 * s, ly);
 		x += widths[i] + gap;
 	});
 }

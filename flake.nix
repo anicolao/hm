@@ -19,5 +19,10 @@
             export DEJAVU="${pkgs.dejavu_fonts}/share/fonts/truetype"
           '';
         };
+
+        # Glyph generation (FreeType hinted mono via Pillow): nix develop .#tools
+        devShells.tools = pkgs.mkShell {
+          buildInputs = [ (pkgs.python3.withPackages (p: [ p.pillow ])) ];
+        };
       });
 }

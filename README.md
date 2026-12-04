@@ -29,6 +29,10 @@ npm run dev                                # http://127.0.0.1:8772
 npm run build && npm run deploy:pages      # publish to gh-pages
 ```
 
-Rendering uses `@napi-rs/canvas` with bundled DejaVu fonts. The output is then
-reduced to the panel palette: each pixel takes the nearest colour among those the
-chart uses, and grey antialiased edges only ever become black or white.
+Rendering: lines and shapes are drawn with `@napi-rs/canvas` (antialiased), then
+reduced to the panel palette; each pixel takes the nearest colour among those
+the chart uses, and grey edges only ever become black or white. Text cannot be
+antialiased on a panel without grey, so it is drawn from glyphs that FreeType
+pre-rendered in hinted 1-bit mode (stems snapped to whole pixels), for every
+size from 9 to 80 px. After changing fonts or characters, regenerate them with
+`nix develop .#tools -c python3 tools/gen_glyphs.py`.

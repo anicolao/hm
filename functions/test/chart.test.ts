@@ -81,3 +81,22 @@ describe('image', () => {
 		expect([...rotateCW(Uint8Array.from([1, 2, 3, 4, 5, 6]), 3, 2)]).toEqual([4, 1, 5, 2, 6, 3]);
 	});
 });
+
+describe('bitmap text', async () => {
+	const { blit, measure } = await import('../src/bitmapfont.js');
+	it('measures with hinted integer advances', () => {
+		const w = measure('Weight trend', { px: 17 });
+		expect(Number.isInteger(w)).toBe(true);
+		expect(w).toBeGreaterThan(80);
+		expect(measure('Weight trend', { px: 17, bold: true })).toBeGreaterThan(w);
+	});
+	it('blits only the requested colour, aligned as asked', () => {
+		const W = 200, H = 40, px = new Uint8Array(W * H).fill(1);
+		blit(px, W, H, [{ text: '182', x: 100, y: 30, style: { px: 24, bold: true }, color: 3, align: 'center', baseline: 'alphabetic' }]);
+		const xs: number[] = [];
+		px.forEach((v, i) => { if (v !== 1) { expect(v).toBe(3); xs.push(i % W); } });
+		expect(xs.length).toBeGreaterThan(50);
+		const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+		expect(Math.abs(mid - 100)).toBeLessThan(3);
+	});
+});
