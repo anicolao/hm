@@ -181,7 +181,7 @@ function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, 
 	};
 	for (const p of m.points)
 		if (p.actual !== null)
-			diamond(Math.round(X(p.day)), Math.round(Y(p.actual)), !p.interpolated, p.actual > p.trend ? floater : sinker);
+			diamond(crisp(X(p.day)), crisp(Y(p.actual)), !p.interpolated, p.actual > p.trend ? floater : sinker);
 
 	// legend
 	baseline = 'middle';
@@ -195,8 +195,8 @@ function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, 
 	const symbols: ((x: number, y: number) => void)[] = [
 		(x, y) => line(x, y, false),
 		(x, y) => line(x, y, true),
-		(x, y) => diamond(Math.round(x + 14 * s), Math.round(y), true, sinker),
-		(x, y) => diamond(Math.round(x + 14 * s), Math.round(y), true, floater)
+		(x, y) => diamond(crisp(x + 14 * s), crisp(y), true, sinker),
+		(x, y) => diamond(crisp(x + 14 * s), crisp(y), true, floater)
 	];
 	legendRows.forEach((row, r) => {
 		const ly = H - pad - legendH + 2 * s + rowH * (r + 0.5);
