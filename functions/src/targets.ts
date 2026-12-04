@@ -17,7 +17,7 @@ export interface Target {
 	height: number;
 	palette: PaletteColor[];
 	/** Chart roles mapped to palette colour names. */
-	roles: { background: string; ink: string; accent: string; accent2: string };
+	roles: { background: string; ink: string; trend: string; sinker: string; floater: string };
 }
 
 const spectra6: Target = {
@@ -33,7 +33,8 @@ const spectra6: Target = {
 		{ name: 'blue', index: 5, rgb: [0, 40, 200] },
 		{ name: 'green', index: 6, rgb: [0, 140, 40] }
 	],
-	roles: { background: 'white', ink: 'black', accent: 'red', accent2: 'blue' }
+	// trend line/value; scale readings below (sinkers) and above (floaters) the trend
+	roles: { background: 'white', ink: 'black', trend: 'blue', sinker: 'green', floater: 'red' }
 };
 
 export const TARGETS: Record<string, Target> = { spectra6 };

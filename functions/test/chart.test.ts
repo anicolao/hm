@@ -70,7 +70,7 @@ describe('image', () => {
 		const raw = inflateSync(r.body.subarray(idat + 4, idat + 4 + r.body.readUInt32BE(idat - 4)));
 		const used = new Set<number>();
 		for (let y = 0; y < 480; y++) for (let x = 1; x <= 400; x++) { used.add(raw[y * 401 + x] >> 4); used.add(raw[y * 401 + x] & 15); }
-		expect([...used].every((c) => [0, 1, 3].includes(c))).toBe(true); // black, white, red
+		expect([...used].every((c) => [0, 1, 3, 5, 6].includes(c))).toBe(true); // black, white, red, blue, green
 	});
 	it('packed4 output is the native framebuffer size', async () => {
 		const r = await makeChart(parseRequest(q('user=abc123&format=packed4&orientation=portrait')), new Date(), async () => fake(60));

@@ -34,7 +34,7 @@ export function renderWeight(m: WeightModel, o: RenderOptions): Uint8Array {
 	draw(ctx, text, m, W, H, o);
 	const r = o.target.roles;
 	// graphics: antialiased, then snapped to the palette; text: hinted 1-bit glyphs on top
-	const px = quantize(ctx.getImageData(0, 0, W, H).data, o.target, [r.background, r.ink, r.accent]);
+	const px = quantize(ctx.getImageData(0, 0, W, H).data, o.target, [r.background, r.ink, r.trend, r.sinker, r.floater]);
 	blit(px, W, H, text);
 	return portrait ? rotateCW(px, W, H) : px;
 }
@@ -43,7 +43,9 @@ function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, 
 	const t = o.target;
 	const bg = css(color(t, t.roles.background));
 	const ink = css(color(t, t.roles.ink));
-	const accent = css(color(t, t.roles.accent));
+	const accent = css(color(t, t.roles.trend));
+	const sinker = css(color(t, t.roles.sinker));
+	const floater = css(color(t, t.roles.floater));
 	const s = Math.min(W, H) / 480; // scale relative to the 800×480 design
 	// Text state mirrors the canvas API so the layout code reads the same.
 	let style: TextStyle = { px: 16 };
@@ -54,7 +56,7 @@ function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, 
 	const setFont = (f: TextStyle) => (style = f);
 	const fillText = (str: string, x: number, y: number) => textOps.push({ text: str, x, y, style, color: textColor, align, baseline });
 	const width = (str: string) => measure(str, style);
-	const inkIdx = color(t, t.roles.ink).index, accentIdx = color(t, t.roles.accent).index;
+	const inkIdx = color(t, t.roles.ink).index, accentIdx = color(t, t.roles.trend).index;
 
 	ctx.fillStyle = bg;
 	ctx.fillRect(0, 0, W, H);
@@ -99,7 +101,15 @@ function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, 
 	setFont(font(18));
 	const yLabelW = width('000.0') + 14 * s;
 	const top = Math.round(headerBottom + 28 * s);
-	const legendH = 34 * s;
+	// legend: one row if it fits, otherwise two rows of two
+	const legendLabels = ['Weight trend', 'Projected', 'Below trend', 'Above trend'];
+	const legendGap = 26 * s;
+	setFont(font(17));
+	const legendWidths = legendLabels.map((l) => 36 * s + width(l));
+	const legendRows = legendWidths.reduce((a, b) => a + b, 0) + legendGap * 3 > W - 2 * pad
+		? [[0, 1], [2, 3]] : [[0, 1, 2, 3]];
+	const rowH = 30 * s;
+	const legendH = rowH * legendRows.length + 4 * s;
 	const xLabelH = 30 * s;
 	const left = pad;
 	const right = W - pad - yLabelW;
@@ -158,38 +168,44 @@ function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, 
 		ctx.setLineDash([]);
 	}
 
-	// scale readings: filled diamonds; interpolated ones outlined
+	// scale readings: green below the trend (sinkers), red above (floaters); interpolated ones outlined
 	const r = Math.max(4, Math.round(6 * s));
-	const diamond = (x: number, y: number, filled: boolean) => {
+	const diamond = (x: number, y: number, filled: boolean, fill: string) => {
 		ctx.beginPath();
 		ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-		ctx.fillStyle = filled ? ink : bg;
+		ctx.fillStyle = filled ? fill : bg;
 		ctx.fill();
-		ctx.strokeStyle = ink;
+		ctx.strokeStyle = fill;
 		ctx.lineWidth = Math.max(1, Math.round(1.5 * s));
 		ctx.stroke();
 	};
-	for (const p of m.points) if (p.actual !== null) diamond(Math.round(X(p.day)), Math.round(Y(p.actual)), !p.interpolated);
+	for (const p of m.points)
+		if (p.actual !== null)
+			diamond(Math.round(X(p.day)), Math.round(Y(p.actual)), !p.interpolated, p.actual > p.trend ? floater : sinker);
 
 	// legend
 	baseline = 'middle';
 	align = 'left';
 	setFont(font(17));
-	const ly = H - pad - legendH / 2;
-	const items: [string, (x: number) => void][] = [
-		['Weight trend', (x) => { ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2, Math.round(3 * s)); ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + 28 * s, ly); ctx.stroke(); }],
-		['Projected', (x) => { ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2, Math.round(3 * s)); ctx.setLineDash([Math.round(4 * s), Math.round(5 * s)]); ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + 28 * s, ly); ctx.stroke(); ctx.setLineDash([]); }],
-		['Scale reading', (x) => diamond(Math.round(x + 14 * s), Math.round(ly), true)]
+	const line = (x: number, y: number, dashed: boolean) => {
+		ctx.strokeStyle = accent; ctx.lineWidth = Math.max(2, Math.round(3 * s));
+		if (dashed) ctx.setLineDash([Math.round(4 * s), Math.round(5 * s)]);
+		ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 28 * s, y); ctx.stroke(); ctx.setLineDash([]);
+	};
+	const symbols: ((x: number, y: number) => void)[] = [
+		(x, y) => line(x, y, false),
+		(x, y) => line(x, y, true),
+		(x, y) => diamond(Math.round(x + 14 * s), Math.round(y), true, sinker),
+		(x, y) => diamond(Math.round(x + 14 * s), Math.round(y), true, floater)
 	];
-	const gap = 26 * s;
-	const widths = items.map(([label]) => 36 * s + width(label));
-	let x = (W - widths.reduce((a, b) => a + b, 0) - gap * (items.length - 1)) / 2;
-	items.forEach(([label, sym], i) => {
-		sym(x);
-		ctx.fillStyle = ink;
-	textColor = inkIdx;
-		fillText(label, x + 36 * s, ly);
-		x += widths[i] + gap;
+	legendRows.forEach((row, r) => {
+		const ly = H - pad - legendH + 2 * s + rowH * (r + 0.5);
+		let x = (W - row.reduce((a, i) => a + legendWidths[i], 0) - legendGap * (row.length - 1)) / 2;
+		for (const i of row) {
+			symbols[i](x, ly);
+			textColor = inkIdx;
+			fillText(legendLabels[i], x + 36 * s, ly);
+			x += legendWidths[i] + legendGap;
+		}
 	});
 }
-
