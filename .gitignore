@@ -1,0 +1,8 @@
+node_modules/
+functions/lib/
+web/build/
+web/.svelte-kit/
+.firebase/
+*-debug.log
+out/
+result
