@@ -37,7 +37,22 @@ const spectra6: Target = {
 	roles: { background: 'white', ink: 'black', trend: 'blue', sinker: 'green', floater: 'red' }
 };
 
-export const TARGETS: Record<string, Target> = { spectra6 };
+const bwr42: Target = {
+	id: 'bwr42',
+	description: 'Black/white/red e-paper, 4.2" 400×300 (Waveshare 4.2" e-Paper (B), Good Display GDEY042Z98)',
+	width: 400,
+	height: 300,
+	// codes match the ESP8266 frame firmware's framebuffer (2 bits per pixel)
+	palette: [
+		{ name: 'white', index: 0, rgb: [255, 255, 255] },
+		{ name: 'black', index: 1, rgb: [0, 0, 0] },
+		{ name: 'red', index: 2, rgb: [200, 0, 0] }
+	],
+	// red trend and black readings as on the original 4.2" frame; floaters red
+	roles: { background: 'white', ink: 'black', trend: 'red', sinker: 'black', floater: 'red' }
+};
+
+export const TARGETS: Record<string, Target> = { spectra6, bwr42 };
 
 export function color(t: Target, name: string): PaletteColor {
 	const c = t.palette.find((p) => p.name === name);

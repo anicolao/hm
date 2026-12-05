@@ -56,7 +56,7 @@
 
 <form class="card" onsubmit={(e) => { e.preventDefault(); load(); }}>
 	<label>TrendWeight sharing ID <input bind:value={p.user} required placeholder="from your TrendWeight sharing link" /></label>
-	<label>Display <select bind:value={p.target}><option value="spectra6">Spectra 6, 7.3" 800×480</option></select></label>
+	<label>Display <select bind:value={p.target}><option value="spectra6">Spectra 6, 7.3" 800×480</option><option value="bwr42">Black/white/red, 4.2" 400×300</option></select></label>
 	<label>Orientation <select bind:value={p.orientation}><option>landscape</option><option>portrait</option></select></label>
 	<label>Units <select bind:value={p.units}><option>lb</option><option>kg</option></select></label>
 	<label>Days shown <input type="number" min="7" max="365" bind:value={p.days} /></label>

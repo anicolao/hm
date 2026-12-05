@@ -72,6 +72,18 @@ describe('image', () => {
 		for (let y = 0; y < 480; y++) for (let x = 1; x <= 400; x++) { used.add(raw[y * 401 + x] >> 4); used.add(raw[y * 401 + x] & 15); }
 		expect([...used].every((c) => [0, 1, 3, 5, 6].includes(c))).toBe(true); // black, white, red, blue, green
 	});
+	it('uses a 2-bit PNG for the 4.2" black/white/red panel', async () => {
+		const r = await makeChart(parseRequest(q('user=abc123&target=bwr42')), new Date('2026-12-04T15:00:00Z'), async () => fake(60));
+		expect(r.body.readUInt32BE(16)).toBe(400);
+		expect(r.body.readUInt32BE(20)).toBe(300);
+		expect(r.body[24]).toBe(2); // bit depth
+		const idat = r.body.indexOf('IDAT');
+		const raw = inflateSync(r.body.subarray(idat + 4, idat + 4 + r.body.readUInt32BE(idat - 4)));
+		expect(raw.length).toBe(300 * 101);
+		const used = new Set<number>();
+		for (let y = 0; y < 300; y++) for (let x = 1; x <= 100; x++) for (let k = 0; k < 4; k++) used.add((raw[y * 101 + x] >> (6 - 2 * k)) & 3);
+		expect([...used].sort()).toEqual([0, 1, 2]); // white, black, red all used
+	});
 	it('packed4 output is the native framebuffer size', async () => {
 		const r = await makeChart(parseRequest(q('user=abc123&format=packed4&orientation=portrait')), new Date(), async () => fake(60));
 		expect(r.body.length).toBe(800 * 480 / 2);
