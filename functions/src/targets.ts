@@ -16,6 +16,8 @@ export interface Target {
 	width: number; // native landscape pixels
 	height: number;
 	palette: PaletteColor[];
+	/** zlib window for PNGs (default 15 = 32 KB); small-RAM frames inflate through a window this size. */
+	zlibWindowBits?: number;
 	/** Chart roles mapped to palette colour names. */
 	roles: { background: string; ink: string; trend: string; sinker: string; floater: string };
 }
@@ -48,6 +50,8 @@ const bwr42: Target = {
 		{ name: 'black', index: 1, rgb: [0, 0, 0] },
 		{ name: 'red', index: 2, rgb: [200, 0, 0] }
 	],
+	// the ESP8266 decodes through a small dictionary: 512-byte zlib window
+	zlibWindowBits: 9,
 	// red trend and black readings as on the original 4.2" frame; floaters red
 	roles: { background: 'white', ink: 'black', trend: 'red', sinker: 'black', floater: 'red' }
 };

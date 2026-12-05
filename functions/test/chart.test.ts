@@ -78,6 +78,7 @@ describe('image', () => {
 		expect(r.body.readUInt32BE(20)).toBe(300);
 		expect(r.body[24]).toBe(2); // bit depth
 		const idat = r.body.indexOf('IDAT');
+		expect(r.body[idat + 4] >> 4).toBe(1); // zlib window 512 bytes (CINFO 1)
 		const raw = inflateSync(r.body.subarray(idat + 4, idat + 4 + r.body.readUInt32BE(idat - 4)));
 		expect(raw.length).toBe(300 * 101);
 		const used = new Set<number>();

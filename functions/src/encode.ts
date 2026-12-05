@@ -41,7 +41,7 @@ export function encodePng(px: Uint8Array, w: number, h: number, t: Target): Buff
 		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
 		chunk('IHDR', ihdr),
 		chunk('PLTE', plte),
-		chunk('IDAT', deflateSync(raw, { level: 9 })),
+		chunk('IDAT', deflateSync(raw, { level: 9, windowBits: t.zlibWindowBits ?? 15 })),
 		chunk('IEND', Buffer.alloc(0))
 	]);
 }
