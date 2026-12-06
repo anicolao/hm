@@ -85,6 +85,17 @@ describe('image', () => {
 		for (let y = 0; y < 300; y++) for (let x = 1; x <= 100; x++) for (let k = 0; k < 4; k++) used.add((raw[y * 101 + x] >> (6 - 2 * k)) & 3);
 		expect([...used].sort()).toEqual([0, 1, 2]); // white, black, red all used
 	});
+	it('renders the 5.65" 7-colour panel at 600×448 in its own colour codes', async () => {
+		const r = await makeChart(parseRequest(q('user=abc123&target=acep565')), new Date('2026-12-04T15:00:00Z'), async () => fake(60));
+		expect(r.body.readUInt32BE(16)).toBe(600);
+		expect(r.body.readUInt32BE(20)).toBe(448);
+		expect(r.body[24]).toBe(4); // bit depth
+		const idat = r.body.indexOf('IDAT');
+		const raw = inflateSync(r.body.subarray(idat + 4, idat + 4 + r.body.readUInt32BE(idat - 4)));
+		const used = new Set<number>();
+		for (let y = 0; y < 448; y++) for (let x = 1; x <= 300; x++) { used.add(raw[y * 301 + x] >> 4); used.add(raw[y * 301 + x] & 15); }
+		expect([...used].sort()).toEqual([0, 1, 2, 3, 4]); // black, white, green, blue, red
+	});
 	it('packed4 output is the native framebuffer size', async () => {
 		const r = await makeChart(parseRequest(q('user=abc123&format=packed4&orientation=portrait')), new Date(), async () => fake(60));
 		expect(r.body.length).toBe(800 * 480 / 2);
