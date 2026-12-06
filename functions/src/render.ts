@@ -25,9 +25,12 @@ export interface RenderOptions {
 
 /** Draw the weight chart; returns native colour codes, width×height, row-major. */
 export function renderWeight(m: WeightModel, o: RenderOptions): Uint8Array {
-	const portrait = o.orientation === 'portrait';
-	const W = portrait ? o.height : o.width;
-	const H = portrait ? o.width : o.height;
+	// draw in the orientation the frame is viewed in; turn it into the native
+	// framebuffer when that differs (portrait on a landscape panel, or landscape
+	// on a natively portrait one)
+	const rotate = (o.orientation === 'portrait') !== o.height > o.width;
+	const W = rotate ? o.height : o.width;
+	const H = rotate ? o.width : o.height;
 	const canvas = createCanvas(W, H);
 	const ctx = canvas.getContext('2d');
 	const text: TextOp[] = [];
@@ -36,7 +39,7 @@ export function renderWeight(m: WeightModel, o: RenderOptions): Uint8Array {
 	// graphics: antialiased, then snapped to the palette; text: hinted 1-bit glyphs on top
 	const px = quantize(ctx.getImageData(0, 0, W, H).data, o.target, [r.background, r.ink, r.trend, r.sinker, r.floater]);
 	blit(px, W, H, text);
-	return portrait ? rotateCW(px, W, H) : px;
+	return rotate ? rotateCW(px, W, H) : px;
 }
 
 function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, H: number, o: RenderOptions) {

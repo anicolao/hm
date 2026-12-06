@@ -13,7 +13,7 @@ export interface PaletteColor {
 export interface Target {
 	id: string;
 	description: string;
-	width: number; // native landscape pixels
+	width: number; // native framebuffer pixels (most panels are landscape; some, like the 13.3", portrait)
 	height: number;
 	palette: PaletteColor[];
 	/** zlib window for PNGs (default 15 = 32 KB); small-RAM frames inflate through a window this size. */
@@ -75,7 +75,15 @@ const acep565: Target = {
 	roles: { background: 'white', ink: 'black', trend: 'blue', sinker: 'green', floater: 'red' }
 };
 
-export const TARGETS: Record<string, Target> = { spectra6, bwr42, acep565 };
+const spectra133: Target = {
+	...spectra6,
+	id: 'spectra133',
+	description: 'E Ink Spectra 6, 13.3" 1200×1600, natively portrait (Waveshare 13.3" e-Paper HAT+ (E))',
+	width: 1200,
+	height: 1600
+};
+
+export const TARGETS: Record<string, Target> = { spectra6, bwr42, acep565, spectra133 };
 
 export function color(t: Target, name: string): PaletteColor {
 	const c = t.palette.find((p) => p.name === name);

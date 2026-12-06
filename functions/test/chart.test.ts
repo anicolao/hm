@@ -96,6 +96,12 @@ describe('image', () => {
 		for (let y = 0; y < 448; y++) for (let x = 1; x <= 300; x++) { used.add(raw[y * 301 + x] >> 4); used.add(raw[y * 301 + x] & 15); }
 		expect([...used].sort()).toEqual([0, 1, 2, 3, 4]); // black, white, green, blue, red
 	});
+	it('lays out a landscape chart on the natively portrait 13.3" panel, rotated into 1200×1600', async () => {
+		const r = await makeChart(parseRequest(q('user=abc123&target=spectra133')), new Date('2026-12-04T15:00:00Z'), async () => fake(60));
+		expect([r.body.readUInt32BE(16), r.body.readUInt32BE(20)]).toEqual([1200, 1600]);
+		const packed = await makeChart(parseRequest(q('user=abc123&target=spectra133&format=packed4')), new Date('2026-12-04T15:00:00Z'), async () => fake(60));
+		expect(packed.body.length).toBe(1200 * 1600 / 2);
+	});
 	it('packed4 output is the native framebuffer size', async () => {
 		const r = await makeChart(parseRequest(q('user=abc123&format=packed4&orientation=portrait')), new Date(), async () => fake(60));
 		expect(r.body.length).toBe(800 * 480 / 2);
