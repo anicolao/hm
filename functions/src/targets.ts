@@ -56,7 +56,26 @@ const bwr42: Target = {
 	roles: { background: 'white', ink: 'black', trend: 'red', sinker: 'black', floater: 'red' }
 };
 
-export const TARGETS: Record<string, Target> = { spectra6, bwr42 };
+const acep565: Target = {
+	id: 'acep565',
+	description: 'ACeP 7-colour e-paper, 5.65" 600×448 (Waveshare 5.65" e-Paper (F))',
+	width: 600,
+	height: 448,
+	// the panel controller's own colour codes (Waveshare EPD_5IN65F_*)
+	palette: [
+		{ name: 'black', index: 0, rgb: [0, 0, 0] },
+		{ name: 'white', index: 1, rgb: [255, 255, 255] },
+		{ name: 'green', index: 2, rgb: [0, 140, 40] },
+		{ name: 'blue', index: 3, rgb: [0, 40, 200] },
+		{ name: 'red', index: 4, rgb: [200, 0, 0] },
+		{ name: 'yellow', index: 5, rgb: [255, 230, 0] },
+		{ name: 'orange', index: 6, rgb: [230, 120, 0] }
+	],
+	// same chart colours as the Spectra 6 frame
+	roles: { background: 'white', ink: 'black', trend: 'blue', sinker: 'green', floater: 'red' }
+};
+
+export const TARGETS: Record<string, Target> = { spectra6, bwr42, acep565 };
 
 export function color(t: Target, name: string): PaletteColor {
 	const c = t.palette.find((p) => p.name === name);

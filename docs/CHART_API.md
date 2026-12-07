@@ -15,7 +15,7 @@ complete content configuration.
 | `user` | required | TrendWeight sharing ID (the last path segment of your TrendWeight sharing link) |
 | `source` | `trendweight` | data source (only TrendWeight for now) |
 | `metric` | `weight` | what to chart (only weight for now) |
-| `target` | `spectra6` | display type: determines the palette and default size |
+| `target` | `spectra6` | display type: determines the palette and default size. `spectra6` (7.3" 800×480), `bwr42` (4.2" black/white/red 400×300), `acep565` (5.65" 7-colour ACeP 600×448) |
 | `width`, `height` | target's native size (800, 480) | size of the returned image, in the panel's native landscape orientation |
 | `orientation` | `landscape` | `portrait` lays the chart out tall and rotates it 90° clockwise into the native image |
 | `format` | `png` | `png` or `packed4` (see below) |
@@ -33,7 +33,8 @@ dithered or converted on the frame.
 
 - **`png`**: indexed PNG, 4 bits per pixel. Palette entry *N* is the panel's own
   colour code *N* (Spectra 6: 0 black, 1 white, 2 yellow, 3 red, 5 blue,
-  6 green; unused entries are white), so a decoder's palette index can be
+  6 green; ACeP 5.65": 0 black, 1 white, 2 green, 3 blue, 4 red, 5 yellow,
+  6 orange; unused entries are white), so a decoder's palette index can be
   written to the panel directly. About 5 KB for the 800×480 weight chart.
 - **`packed4`** (`Content-Type: application/vnd.eink.packed4`): raw framebuffer,
   4 bits per pixel, two pixels per byte (left pixel in the high nibble), rows
