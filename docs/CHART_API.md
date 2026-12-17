@@ -18,6 +18,7 @@ complete content configuration.
 | `target` | `spectra6` | display type: determines the palette and default size. `spectra6` (7.3" 800×480), `bwr42` (4.2" black/white/red 400×300), `acep565` (5.65" 7-colour ACeP 600×448), `spectra133` (13.3" Spectra 6 1200×1600, natively portrait) |
 | `width`, `height` | target's native size (800, 480) | size of the returned image, in the panel's native orientation (landscape for most panels, portrait for `spectra133`) |
 | `orientation` | `landscape` | how the frame is hung. When it differs from the panel's native orientation (`portrait` on a landscape panel, `landscape` on `spectra133`) the chart is laid out that way and rotated 90° clockwise into the native image |
+| `flip` | `0` | `1` turns the image 180°, for a frame mounted upside down |
 | `format` | `png` | `png` or `packed4` (see below) |
 | `units` | `lb` | `lb` or `kg` |
 | `days` | 21 | past days shown, ending at the latest measurement |

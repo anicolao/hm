@@ -6,7 +6,7 @@ import { UpstreamError } from './trendweight.js';
 
 /**
  * GET /chart?user=<TrendWeight sharing ID>&target=spectra6&width=800&height=480
- *          &orientation=landscape|portrait&format=png|packed4&units=lb|kg
+ *          &orientation=landscape|portrait&flip=0|1&format=png|packed4&units=lb|kg
  *          &days=21&project=7&rateDays=7&tz=America/Toronto&title=...
  *
  * Responds with an image made only of the target panel's colours, plus:
