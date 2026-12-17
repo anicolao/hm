@@ -18,10 +18,10 @@ function offsetMinutes(t: Date, tz: string): number {
 	return Math.round((asUtc - t.getTime()) / 60000);
 }
 
-/** The UTC instant of local wall-clock time `date` (YYYY-MM-DD) at hour:00 in tz. */
-export function zonedTime(date: string, hour: number, tz: string): Date {
+/** The UTC instant of local wall-clock time `date` (YYYY-MM-DD) at hour:minute in tz. */
+export function zonedTime(date: string, hour: number, tz: string, minute = 0): Date {
 	const [y, m, d] = date.split('-').map(Number);
-	const guess = Date.UTC(y, m - 1, d, hour);
+	const guess = Date.UTC(y, m - 1, d, hour, minute);
 	let t = new Date(guess - offsetMinutes(new Date(guess), tz) * 60000);
 	t = new Date(guess - offsetMinutes(t, tz) * 60000); // settle across DST changes
 	return t;
