@@ -56,11 +56,20 @@ Errors: `400` for bad parameters (text body explains), `502` if TrendWeight
 failed (with `X-Next-Wake-In: 1800`), `500` otherwise. On any error the frame
 should keep the image it is showing and retry later.
 
-### Wake heuristic (weight chart)
+### Wake schedule (weight chart)
 
-Once today's scale reading is in, the chart cannot change until tomorrow, so
-the next wake is 06:00 local. Between 05:00 and 13:00 without today's reading,
-check every 30 minutes. Otherwise, 06:00. Never sooner than 15 minutes.
+Wakes are pinned to the local clock, not to the last wake, so whoever has to
+reconfigure a frame (new Wi-Fi, a move) knows when it will next be awake:
+
+- **Slots:** 01:00, 04:00, 07:00, 10:00, 13:00, 16:00, 19:00 and 22:00.
+- **Morning, until today's reading is in:** every 15 minutes from 07:00
+  (07:15, 07:30, ...), every 10 minutes from 08:30 (08:40, 08:50, ...), up to
+  the 13:00 slot. Once the reading is in, the next wake is the next slot.
+- A frame that wakes up to 5 minutes before a scheduled time (sleep timers
+  drift) is treated as that wake, and is given the scheduled time after it.
+
+Slots are three hours apart, so a frame's own ceiling on sleep should be a
+little more than three hours (the PhotoPainter frames use 3 h 15 min).
 
 ## Intended frame behaviour
 

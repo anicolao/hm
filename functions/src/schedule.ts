@@ -1,22 +1,38 @@
-import { addDays, localDate, localHour, zonedTime } from './dates.js';
-
-export const MIN_WAKE_S = 15 * 60;
+import { addDays, localDate, zonedTime } from './dates.js';
 
 /**
- * When the frame should next ask for an image (v0 heuristic for a daily
- * weight chart): once today's scale reading is in, nothing changes until
- * tomorrow, so wake at 06:00 local. While waiting for today's reading in the
- * morning (05:00–13:00), check every 30 minutes. Otherwise wake at 06:00.
+ * Fixed wake slots, local time: every three hours, pinned to the clock rather
+ * than to the last wake, so someone who has to reconfigure a frame (new Wi-Fi,
+ * a move) knows when it will next be awake.
+ */
+export const SLOT_HOURS = [1, 4, 7, 10, 13, 16, 19, 22];
+
+/** Waiting for today's reading: every 15 min from 07:00, every 10 from 08:30, until 13:00. */
+const MORNING: { from: number; to: number; step: number }[] = [
+	{ from: 7 * 60, to: 8 * 60 + 30, step: 15 },
+	{ from: 8 * 60 + 30, to: 13 * 60, step: 10 },
+];
+
+/**
+ * A frame's sleep timer drifts, so it may wake a few minutes before the time it
+ * was given. A wake this close to a scheduled time counts as that wake, and the
+ * next one is the scheduled time after it (not a second wake minutes later).
+ */
+export const EARLY_S = 5 * 60;
+
+/**
+ * When the frame should next ask for an image: the next slot in SLOT_HOURS,
+ * or, in the morning before today's scale reading is in, the next
+ * MORNING step. Times are wall-clock marks in tz (07:15, 07:30, ... 08:40, ...).
  */
 export function nextWake(now: Date, latestReadingDate: string | undefined, tz: string): Date {
+	const after = now.getTime() + EARLY_S * 1000;
 	const today = localDate(now, tz);
-	const hour = localHour(now, tz);
-	let next: Date;
-	if (latestReadingDate !== today && hour >= 5 && hour < 13) next = new Date(now.getTime() + 30 * 60_000);
-	else {
-		const sixToday = zonedTime(today, 6, tz);
-		next = sixToday.getTime() > now.getTime() + MIN_WAKE_S * 1000 ? sixToday : zonedTime(addDays(today, 1), 6, tz);
-	}
-	if (next.getTime() < now.getTime() + MIN_WAKE_S * 1000) next = new Date(now.getTime() + MIN_WAKE_S * 1000);
-	return next;
+	const times: Date[] = [];
+	for (const day of [today, addDays(today, 1)])
+		for (const h of SLOT_HOURS) times.push(zonedTime(day, h, tz));
+	if (latestReadingDate !== today)
+		for (const { from, to, step } of MORNING)
+			for (let m = from; m < to; m += step) times.push(zonedTime(today, Math.floor(m / 60), tz, m % 60));
+	return times.filter((t) => t.getTime() > after).reduce((a, b) => (b < a ? b : a));
 }
