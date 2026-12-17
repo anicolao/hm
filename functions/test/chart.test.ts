@@ -46,31 +46,29 @@ describe('model', () => {
 describe('schedule', () => {
 	const tz = 'America/Toronto';
 	const wake = (iso: string, reading?: string) => nextWake(new Date(iso), reading, tz).toISOString();
-	it('wakes at the next three-hourly slot once today has a reading', () => {
-		expect(wake('2026-12-04T14:12:00Z', '2026-12-04')).toBe('2026-12-04T15:00:00.000Z'); // 09:12 -> 10:00 EST
-		expect(wake('2026-12-05T03:00:00Z', '2026-12-04')).toBe('2026-12-05T06:00:00.000Z'); // 22:00 -> 01:00
+	it('once today has a reading, waits for 07:00 tomorrow', () => {
+		expect(wake('2026-12-04T14:12:00Z', '2026-12-04')).toBe('2026-12-05T12:00:00.000Z'); // 09:12 EST
+		expect(wake('2026-12-04T11:30:00Z', '2026-12-04')).toBe('2026-12-05T12:00:00.000Z'); // 06:30, early reading
 	});
-	it('keeps to the slots overnight and before 07:00, reading or not', () => {
-		expect(wake('2026-12-05T06:00:00Z', '2026-12-04')).toBe('2026-12-05T09:00:00.000Z'); // 01:00 -> 04:00
+	it('before 07:00 without a reading, waits for 07:00 today', () => {
+		expect(wake('2026-12-05T03:00:00Z', '2026-12-04')).toBe('2026-12-05T12:00:00.000Z'); // 22:00 -> 07:00
 		expect(wake('2026-12-05T09:00:00Z', '2026-12-04')).toBe('2026-12-05T12:00:00.000Z'); // 04:00 -> 07:00
 	});
 	it('checks every 15 min from 07:00, then every 10 from 08:30, until the reading arrives', () => {
 		expect(wake('2026-12-04T12:00:00Z', '2026-12-03')).toBe('2026-12-04T12:15:00.000Z'); // 07:00 -> 07:15
 		expect(wake('2026-12-04T13:15:00Z', '2026-12-03')).toBe('2026-12-04T13:30:00.000Z'); // 08:15 -> 08:30
 		expect(wake('2026-12-04T13:30:00Z', '2026-12-03')).toBe('2026-12-04T13:40:00.000Z'); // 08:30 -> 08:40
-		expect(wake('2026-12-04T17:50:00Z', '2026-12-03')).toBe('2026-12-04T18:00:00.000Z'); // 12:50 -> 13:00
-		expect(wake('2026-12-04T18:00:00Z', '2026-12-03')).toBe('2026-12-04T21:00:00.000Z'); // 13:00 -> 16:00: gave up
+		expect(wake('2026-12-04T17:50:00Z', '2026-12-03')).toBe('2026-12-05T12:00:00.000Z'); // 12:50 -> gave up
 	});
 	it('treats a wake a few minutes early as the scheduled one', () => {
-		expect(wake('2026-12-04T14:56:30Z', '2026-12-04')).toBe('2026-12-04T18:00:00.000Z'); // 09:56 -> 13:00, not 10:00
 		expect(wake('2026-12-04T11:57:00Z', '2026-12-03')).toBe('2026-12-04T12:15:00.000Z'); // 06:57 -> 07:15
 	});
 	it('a reading mid-morning ends the fast checks', () => {
-		expect(wake('2026-12-04T14:10:00Z', '2026-12-04')).toBe('2026-12-04T15:00:00.000Z'); // 09:10 -> 10:00
+		expect(wake('2026-12-04T14:10:00Z', '2026-12-04')).toBe('2026-12-05T12:00:00.000Z'); // 09:10 -> tomorrow
 	});
 	it('handles DST', () => {
-		expect(wake('2026-07-01T20:00:00Z', '2026-07-01')).toBe('2026-07-01T23:00:00.000Z'); // 16:00 EDT -> 19:00
-		expect(wake('2026-07-02T11:00:00Z', '2026-07-01')).toBe('2026-07-02T11:15:00.000Z'); // 07:00 EDT -> 07:15
+		expect(wake('2026-07-01T20:00:00Z', '2026-07-01')).toBe('2026-07-02T11:00:00.000Z'); // 16:00 EDT -> 07:00 EDT
+		expect(wake('2026-03-07T20:00:00Z', '2026-03-07')).toBe('2026-03-08T11:00:00.000Z'); // spring forward overnight
 	});
 });
 

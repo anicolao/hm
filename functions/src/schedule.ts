@@ -1,11 +1,7 @@
 import { addDays, localDate, zonedTime } from './dates.js';
 
-/**
- * Fixed wake slots, local time: every three hours, pinned to the clock rather
- * than to the last wake, so someone who has to reconfigure a frame (new Wi-Fi,
- * a move) knows when it will next be awake.
- */
-export const SLOT_HOURS = [1, 4, 7, 10, 13, 16, 19, 22];
+/** The chart changes once a day, with the morning reading: the first check is at 07:00 local. */
+export const FIRST_HOUR = 7;
 
 /** Waiting for today's reading: every 15 min from 07:00, every 10 from 08:30, until 13:00. */
 const MORNING: { from: number; to: number; step: number }[] = [
@@ -21,18 +17,21 @@ const MORNING: { from: number; to: number; step: number }[] = [
 export const EARLY_S = 5 * 60;
 
 /**
- * When the frame should next ask for an image: the next slot in SLOT_HOURS,
- * or, in the morning before today's scale reading is in, the next
- * MORNING step. Times are wall-clock marks in tz (07:15, 07:30, ... 08:40, ...).
+ * When the frame should next ask for an image. Once today's scale reading is
+ * in, the chart can't change until tomorrow: 07:00 tomorrow. Before it, 07:00
+ * today, then the MORNING steps (wall-clock marks: 07:15, 07:30, ... 08:40,
+ * ...) until it arrives; past 13:00 without one, 07:00 tomorrow. Frames wake
+ * on their own in between (every few hours) and ask again; the answer is the
+ * same.
  */
 export function nextWake(now: Date, latestReadingDate: string | undefined, tz: string): Date {
 	const after = now.getTime() + EARLY_S * 1000;
 	const today = localDate(now, tz);
-	const times: Date[] = [];
-	for (const day of [today, addDays(today, 1)])
-		for (const h of SLOT_HOURS) times.push(zonedTime(day, h, tz));
-	if (latestReadingDate !== today)
+	const times: Date[] = [zonedTime(addDays(today, 1), FIRST_HOUR, tz)];
+	if (latestReadingDate !== today) {
+		times.push(zonedTime(today, FIRST_HOUR, tz));
 		for (const { from, to, step } of MORNING)
 			for (let m = from; m < to; m += step) times.push(zonedTime(today, Math.floor(m / 60), tz, m % 60));
+	}
 	return times.filter((t) => t.getTime() > after).reduce((a, b) => (b < a ? b : a));
 }

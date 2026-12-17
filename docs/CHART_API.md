@@ -58,18 +58,17 @@ should keep the image it is showing and retry later.
 
 ### Wake schedule (weight chart)
 
-Wakes are pinned to the local clock, not to the last wake, so whoever has to
-reconfigure a frame (new Wi-Fi, a move) knows when it will next be awake:
+The chart changes once a day, when the morning reading arrives:
 
-- **Slots:** 01:00, 04:00, 07:00, 10:00, 13:00, 16:00, 19:00 and 22:00.
-- **Morning, until today's reading is in:** every 15 minutes from 07:00
-  (07:15, 07:30, ...), every 10 minutes from 08:30 (08:40, 08:50, ...), up to
-  the 13:00 slot. Once the reading is in, the next wake is the next slot.
-- A frame that wakes up to 5 minutes before a scheduled time (sleep timers
-  drift) is treated as that wake, and is given the scheduled time after it.
+- Once today's reading is in: **07:00 tomorrow**.
+- Without it: 07:00 today, then every 15 minutes (07:15, 07:30, ...), every
+  10 minutes from 08:30 (08:40, 08:50, ...), until the reading arrives. Past
+  13:00 without one: 07:00 tomorrow.
+- Times are wall-clock marks in `tz`. A frame that wakes up to 5 minutes before
+  one (sleep timers drift) is treated as that wake and given the next.
 
-Slots are three hours apart, so a frame's own ceiling on sleep should be a
-little more than three hours (the PhotoPainter frames use 3 h 15 min).
+Frames also wake on their own schedule in between (the PhotoPainter frames:
+every 3 hours, on the hour); the answer then is the same 07:00.
 
 ## Intended frame behaviour
 
