@@ -23,7 +23,7 @@ export async function makeChart(req: ChartRequest, now = new Date(), fetchData =
 	const ms = await fetchData(req.user, since);
 	const model = weightModel(ms, { units: req.units, days: req.days, project: req.project, rateDays: req.rateDays });
 	if (!model) throw new UpstreamError('no measurements in range');
-	const px = renderWeight(model, { target: req.target, width: req.width, height: req.height, orientation: req.orientation, title: req.title, now });
+	const px = renderWeight(model, { target: req.target, width: req.width, height: req.height, orientation: req.orientation, flip: req.flip, title: req.title, now });
 	const body = req.format === 'png' ? encodePng(px, req.width, req.height, req.target) : encodePacked4(px);
 	return {
 		body,

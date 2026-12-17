@@ -13,6 +13,8 @@ export interface ChartRequest {
 	height: number;
 	/** How the content is laid out on the panel. Portrait content is rotated 90° clockwise into the native image. */
 	orientation: Orientation;
+	/** Turn the native image 180°, for a frame mounted upside down. */
+	flip: boolean;
 	format: Format;
 	units: 'lb' | 'kg';
 	days: number; // past days shown
@@ -62,6 +64,7 @@ export function parseRequest(q: URLSearchParams): ChartRequest {
 		width: int(q, 'width', target.width, 64, 2048),
 		height: int(q, 'height', target.height, 64, 2048),
 		orientation: oneOf(q, 'orientation', ['landscape', 'portrait'] as const, 'landscape'),
+		flip: oneOf(q, 'flip', ['0', '1'] as const, '0') === '1',
 		format: oneOf(q, 'format', ['png', 'packed4'] as const, 'png'),
 		units: oneOf(q, 'units', ['lb', 'kg'] as const, 'lb'),
 		days: int(q, 'days', 21, 7, 365),

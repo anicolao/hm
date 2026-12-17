@@ -106,6 +106,16 @@ describe('image', () => {
 		const r = await makeChart(parseRequest(q('user=abc123&format=packed4&orientation=portrait')), new Date(), async () => fake(60));
 		expect(r.body.length).toBe(800 * 480 / 2);
 	});
+	it('flip=1 turns the native image 180°', async () => {
+		const { renderWeight } = await import('../src/render.js');
+		const model = weightModel(fake(60), { units: 'lb', days: 21, project: 7, rateDays: 7 })!;
+		const base = { target: parseRequest(q('user=abc123&target=bwr42')).target, width: 400, height: 300, orientation: 'landscape' as const, title: '', now: new Date('2026-12-04T15:00:00Z') };
+		const up = renderWeight(model, base), down = renderWeight(model, { ...base, flip: true });
+		expect([...down]).toEqual([...up].reverse());
+		expect(parseRequest(q('user=abc123&flip=1')).flip).toBe(true);
+		expect(parseRequest(q('user=abc123')).flip).toBe(false);
+		expect(() => parseRequest(q('user=abc123&flip=yes'))).toThrow(ParamError);
+	});
 	it('rotates clockwise', () => {
 		// 3x2 -> 2x3
 		expect([...rotateCW(Uint8Array.from([1, 2, 3, 4, 5, 6]), 3, 2)]).toEqual([4, 1, 5, 2, 6, 3]);

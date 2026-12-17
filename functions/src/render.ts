@@ -19,6 +19,8 @@ export interface RenderOptions {
 	width: number; // native output size
 	height: number;
 	orientation: 'landscape' | 'portrait';
+	/** turn the result 180° (frame mounted upside down) */
+	flip?: boolean;
 	title: string;
 	now: Date;
 }
@@ -39,7 +41,8 @@ export function renderWeight(m: WeightModel, o: RenderOptions): Uint8Array {
 	// graphics: antialiased, then snapped to the palette; text: hinted 1-bit glyphs on top
 	const px = quantize(ctx.getImageData(0, 0, W, H).data, o.target, [r.background, r.ink, r.trend, r.sinker, r.floater]);
 	blit(px, W, H, text);
-	return rotate ? rotateCW(px, W, H) : px;
+	const out = rotate ? rotateCW(px, W, H) : px;
+	return o.flip ? out.reverse() : out;   // row-major: reversing is a 180° turn
 }
 
 function draw(ctx: SKRSContext2D, textOps: TextOp[], m: WeightModel, W: number, H: number, o: RenderOptions) {
